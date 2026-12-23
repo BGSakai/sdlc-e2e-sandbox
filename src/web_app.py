@@ -30,6 +30,8 @@ from .models import Product
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_BODY_BYTES = 65536
+ALLOWED_METHODS = "GET, POST"
+METHOD_NOT_ALLOWED_MESSAGE = "Bu HTTP metodu desteklenmiyor"
 
 DASHBOARD_HTML = """<!DOCTYPE html>
 <html lang="tr">
@@ -434,17 +436,32 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
         if not self.quiet:
             super().log_message(format, *args)
 
-    def _send_body(self, status: int, content_type: str, body: bytes) -> None:
+    def _send_body(
+        self,
+        status: int,
+        content_type: str,
+        body: bytes,
+        extra_headers: Optional[Mapping[str, str]] = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_json(self, status: int, payload: Mapping[str, Any]) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: Mapping[str, Any],
+        extra_headers: Optional[Mapping[str, str]] = None,
+    ) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self._send_body(status, "application/json; charset=utf-8", body)
+        self._send_body(
+            status, "application/json; charset=utf-8", body, extra_headers
+        )
 
     def _send_error_json(self, status: int, code: str, message: str) -> None:
         self._send_json(status, {"error": message, "code": code})
@@ -474,6 +491,25 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(raw_path)
         path = parsed.path.rstrip("/") or "/"
         return path, parsed.query
+
+    def _drain_body(self) -> None:
+        """Desteklenmeyen metotlarda gövdeyi tüketir (bağlantıyı temiz kapatmak için)."""
+        raw_length = self.headers.get("Content-Length", "0") or "0"
+        try:
+            length = int(raw_length)
+        except ValueError:
+            return
+        if 0 < length <= MAX_BODY_BYTES:
+            self.rfile.read(length)
+
+    def _send_method_not_allowed(self) -> None:
+        """Desteklenmeyen HTTP metotları için 405 + Allow başlığı döner."""
+        self._drain_body()
+        self._send_json(
+            405,
+            {"error": METHOD_NOT_ALLOWED_MESSAGE, "code": "method_not_allowed"},
+            extra_headers={"Allow": ALLOWED_METHODS},
+        )
 
     # -- HTTP metodları ------------------------------------------------
     def do_GET(self) -> None:  # noqa: N802
@@ -511,6 +547,15 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
             return
 
         self._send_error_json(404, "not_found", "Kaynak bulunamadı")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self._send_method_not_allowed()
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._send_method_not_allowed()
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._send_method_not_allowed()
 
     # -- uç noktalar ---------------------------------------------------
     def _handle_list_items(self, query: str) -> None:
