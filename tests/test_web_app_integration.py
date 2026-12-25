@@ -127,7 +127,8 @@ class WebAppIntegrationTests(unittest.TestCase):
             'id="error-banner"',
             'id="items-body"',
             "/api/items",
-            "Sipariş Önerisi",
+            "Yeniden Sipariş Listesi",
+            "Önerilen Adet",
             'id="reorder-body"',
             "/api/reorder",
             "Öneri yok",
@@ -135,6 +136,20 @@ class WebAppIntegrationTests(unittest.TestCase):
             "@media",
         ):
             self.assertIn(needle, body, f"HTML içinde eksik: {needle}")
+
+    def test_reorder_panel_uses_approved_titles_only(self):
+        """Panel başlığı ve son sütun başlığı onaylanan metinlerdir."""
+        status, body = self.request("GET", "/")
+
+        self.assertEqual(status, 200)
+        self.assertIn("<h2>Yeniden Sipariş Listesi</h2>", body)
+        self.assertIn('<th class="num">Önerilen Adet</th>', body)
+        # Eski/reddedilen başlıklar panelde kalmamalı.
+        self.assertNotIn("Sipariş Önerisi", body)
+        self.assertNotIn("Önerilen Sipariş", body)
+        # Panel hâlâ aynı uçtan beslenir ve boş durum metni korunur.
+        self.assertIn('requestJson("/api/reorder")', body)
+        self.assertIn("Öneri yok", body)
 
     # -- GET /api/health ----------------------------------------------
     def test_health_endpoint_reports_ok(self):

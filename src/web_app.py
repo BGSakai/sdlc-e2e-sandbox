@@ -154,7 +154,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </section>
 
   <section class="panel">
-    <h2>Sipariş Önerisi</h2>
+    <h2>Yeniden Sipariş Listesi</h2>
     <div class="table-scroll">
       <table>
         <thead>
@@ -163,7 +163,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             <th>Ad</th>
             <th class="num">Adet</th>
             <th class="num">Min Eşik</th>
-            <th class="num">Önerilen Sipariş</th>
+            <th class="num">Önerilen Adet</th>
           </tr>
         </thead>
         <tbody id="reorder-body">
