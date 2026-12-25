@@ -1,12 +1,19 @@
 """İndirim hesaplama yardımcısı.
 
-F01 / WI-0039: ``apply_discount`` fiyat ve yüzde indirim değerlerini doğrular
-ve indirimli fiyatı iki ondalık basamağa yuvarlanmış olarak döndürür.
+F01 / WI-0046: ``apply_discount`` fiyat ve yüzde indirim değerlerini doğrular
+ve indirimli fiyatı iki ondalık basamağa yarım-yukarı (ROUND_HALF_UP) yuvarlar.
+Kayan noktalı (float) aritmetik yerine ``Decimal`` kullanılır; böylece
+0,35 TL'ye %50 indirimde 0,175 -> 0,18 TL sonucu elde edilir.
 """
 
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
+
 __all__ = ["apply_discount"]
+
+_CENT = Decimal("0.01")
+_HUNDRED = Decimal("100")
 
 
 def apply_discount(price: float, percent: float) -> float:
@@ -17,7 +24,7 @@ def apply_discount(price: float, percent: float) -> float:
         percent: İndirim yüzdesi. ``[0, 100]`` aralığında olmalıdır.
 
     Returns:
-        ``round(float(price) * (1.0 - float(percent) / 100.0), 2)`` sonucu.
+        İndirimli fiyatın iki ondalık basamağa yarım-yukarı yuvarlanmış hali.
 
     Raises:
         ValueError: ``price`` negatifse veya ``percent`` ``[0, 100]``
@@ -31,4 +38,9 @@ def apply_discount(price: float, percent: float) -> float:
     if percent_value < 0 or percent_value > 100:
         raise ValueError("İndirim yüzdesi 0 ile 100 arasında olmalıdır.")
 
-    return round(price_value * (1.0 - percent_value / 100.0), 2)
+    price_decimal = Decimal(str(price_value))
+    percent_decimal = Decimal(str(percent_value))
+
+    discounted = price_decimal * (_HUNDRED - percent_decimal) / _HUNDRED
+    rounded = discounted.quantize(_CENT, rounding=ROUND_HALF_UP)
+    return float(rounded)
