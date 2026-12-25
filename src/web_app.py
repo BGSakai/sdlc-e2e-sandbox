@@ -382,6 +382,31 @@ def build_summary(inventory: Inventory) -> dict[str, Any]:
     }
 
 
+def build_category_summary(inventory: Inventory) -> list[dict[str, Any]]:
+    """Kategori bazında stok özeti (kategori adına göre sıralı).
+
+    Her kategori için ``category``, ``product_count``, ``total_quantity`` ve
+    ``critical_stock_count`` alanları döner. Bütün ürünler sayılır; kritik stok
+    tanımı için depodaki mevcut ``Product.is_critical`` kuralı kullanılır.
+    """
+    buckets: dict[str, dict[str, Any]] = {}
+    for product in inventory.list_products():
+        bucket = buckets.setdefault(
+            product.category,
+            {
+                "category": product.category,
+                "product_count": 0,
+                "total_quantity": 0,
+                "critical_stock_count": 0,
+            },
+        )
+        bucket["product_count"] += 1
+        bucket["total_quantity"] += product.quantity
+        if product.is_critical:
+            bucket["critical_stock_count"] += 1
+    return [buckets[category] for category in sorted(buckets)]
+
+
 class ShopState:
     """Sunucu durumu: envanter ve eşzamanlı erişim kilidi."""
 
@@ -527,6 +552,10 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
             self._handle_list_items(query)
             return
 
+        if path == "/api/categories/summary":
+            self._handle_category_summary()
+            return
+
         self._send_error_json(404, "not_found", "Kaynak bulunamadı")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -579,6 +608,11 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
                 "summary": summary,
             },
         )
+
+    def _handle_category_summary(self) -> None:
+        with self.state.lock:
+            categories = build_category_summary(self.state.inventory)
+        self._send_json(200, {"categories": categories})
 
     def _handle_create_item(self) -> None:
         try:
