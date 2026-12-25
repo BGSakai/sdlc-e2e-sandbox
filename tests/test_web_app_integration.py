@@ -18,11 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # `unittest discover` ile de çalışabilsin
     sys.path.insert(0, str(ROOT))
 
+from src.inventory import Inventory  # noqa: E402
+from src.models import Product  # noqa: E402
 from src.web_app import (  # noqa: E402
     DEFAULT_HOST,
     DEFAULT_PORT,
     ShopState,
     build_parser,
+    build_reorder_suggestions,
     build_summary,
     create_server,
     main,
@@ -124,6 +127,10 @@ class WebAppIntegrationTests(unittest.TestCase):
             'id="error-banner"',
             'id="items-body"',
             "/api/items",
+            "Sipariş Önerisi",
+            'id="reorder-body"',
+            "/api/reorder",
+            "Öneri yok",
             "viewport",
             "@media",
         ):
@@ -163,6 +170,56 @@ class WebAppIntegrationTests(unittest.TestCase):
 
         self.assertEqual(status, 200)
         self.assertEqual([item["sku"] for item in payload["items"]], ["YEM-001"])
+
+    # -- GET /api/reorder ----------------------------------------------
+    def test_reorder_returns_only_critical_products_with_expected_fields(self):
+        status, payload = self.get_json("/api/reorder")
+
+        self.assertEqual(status, 200)
+        self.assertIsInstance(payload, list)
+        self.assertEqual([row["sku"] for row in payload], ["YEM-001"])
+        self.assertEqual(
+            set(payload[0].keys()),
+            {"sku", "name", "quantity", "min_threshold", "suggested_quantity"},
+        )
+        self.assertEqual(payload[0]["name"], "Canlı Solucan")
+        self.assertEqual(payload[0]["quantity"], 3)
+        self.assertEqual(payload[0]["min_threshold"], 10)
+        # 2 * 10 - 3 = 17
+        self.assertEqual(payload[0]["suggested_quantity"], 17)
+
+    def test_reorder_sorts_by_suggested_desc_then_sku_and_minimum_one(self):
+        inventory = Inventory(
+            [
+                Product("C-001", "C", "kategori", quantity=4, min_threshold=5),
+                Product("A-001", "A", "kategori", quantity=4, min_threshold=5),
+                Product("B-001", "B", "kategori", quantity=0, min_threshold=6),
+                Product("ZERO-1", "Sıfır", "kategori", quantity=0, min_threshold=0),
+                Product("OK-001", "Yeterli", "kategori", quantity=10, min_threshold=5),
+            ]
+        )
+        self.server.state = ShopState(inventory)
+
+        status, payload = self.get_json("/api/reorder")
+
+        self.assertEqual(status, 200)
+        # B-001: 12, A-001/C-001: 6 (SKU sırası), ZERO-1: en az 1
+        self.assertEqual(
+            [row["sku"] for row in payload],
+            ["B-001", "A-001", "C-001", "ZERO-1"],
+        )
+        self.assertEqual(
+            [row["suggested_quantity"] for row in payload], [12, 6, 6, 1]
+        )
+
+    def test_reorder_returns_empty_list_when_no_critical_product(self):
+        status, _payload = self.post_json("/api/items/YEM-001/adjust", {"delta": 8})
+        self.assertEqual(status, 200)
+
+        status, payload = self.get_json("/api/reorder")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, [])
 
     # -- POST /api/items -----------------------------------------------
     def test_create_item_returns_201_and_persists_product(self):
@@ -284,6 +341,22 @@ class WebAppHelperTests(unittest.TestCase):
         self.assertEqual(inventory.critical_stock_sku_list(), ["YEM-001"])
         yem = inventory.get_product("YEM-001")
         self.assertEqual((yem.quantity, yem.min_threshold), (3, 10))
+
+    def test_build_reorder_suggestions_matches_seed_data(self):
+        rows = build_reorder_suggestions(seed_inventory())
+
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "sku": "YEM-001",
+                    "name": "Canlı Solucan",
+                    "quantity": 3,
+                    "min_threshold": 10,
+                    "suggested_quantity": 17,
+                }
+            ],
+        )
 
     def test_build_summary_counts_and_stock_value(self):
         summary = build_summary(seed_inventory())
