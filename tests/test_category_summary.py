@@ -4,11 +4,11 @@ Kapsam:
 * AC-01: ``GET /api/categories/summary`` yanıtındaki tüm kategorilerin
   ``product_count`` toplamı ``/api/items`` ürün sayısına eşittir; ``total_quantity``
   toplamı da ``/api/items`` toplam stoğuna eşittir.
-* AC-02: ``critical_count`` yalnız kritik stoktaki ürünleri sayar ve depodaki
-  mevcut kritik stok kuralı (``Product.is_critical``) kullanılır.
+* AC-02: ``critical_stock_count`` yalnız kritik stoktaki ürünleri sayar ve
+  depodaki mevcut kritik stok kuralı (``Product.is_critical``) kullanılır.
 * AC-03: Hiç ürün yokken uç 200 ve boş liste döndürür.
 * Sonuç kategori adına göre sıralı döner; her kayıtta ``category``,
-  ``product_count``, ``total_quantity`` ve ``critical_count`` alanları bulunur.
+  ``product_count``, ``total_quantity`` ve ``critical_stock_count`` alanları bulunur.
 """
 
 from __future__ import annotations
@@ -36,7 +36,12 @@ from src.web_app import (  # noqa: E402
 )
 
 SUMMARY_PATH = "/api/categories/summary"
-CATEGORY_FIELDS = ("category", "product_count", "total_quantity", "critical_count")
+CATEGORY_FIELDS = (
+    "category",
+    "product_count",
+    "total_quantity",
+    "critical_stock_count",
+)
 # Örnek veride kategori adına göre alfabetik sıra.
 SEEDED_CATEGORIES = ["canli_yem", "kuru_yem", "misina", "olta"]
 
@@ -95,7 +100,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
         self.assertEqual([row["category"] for row in categories], SEEDED_CATEGORIES)
         for row in categories:
             self.assertEqual(set(row.keys()), set(CATEGORY_FIELDS))
-            for field in ("product_count", "total_quantity", "critical_count"):
+            for field in ("product_count", "total_quantity", "critical_stock_count"):
                 self.assertIsInstance(row[field], int)
 
     def test_summary_seed_values_are_correct(self):
@@ -108,7 +113,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
                 "category": "olta",
                 "product_count": 1,
                 "total_quantity": 12,
-                "critical_count": 0,
+                "critical_stock_count": 0,
             },
         )
         self.assertEqual(
@@ -117,7 +122,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
                 "category": "misina",
                 "product_count": 1,
                 "total_quantity": 8,
-                "critical_count": 0,
+                "critical_stock_count": 0,
             },
         )
         self.assertEqual(
@@ -126,7 +131,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
                 "category": "canli_yem",
                 "product_count": 1,
                 "total_quantity": 3,
-                "critical_count": 1,
+                "critical_stock_count": 1,
             },
         )
         self.assertEqual(
@@ -135,7 +140,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
                 "category": "kuru_yem",
                 "product_count": 1,
                 "total_quantity": 25,
-                "critical_count": 0,
+                "critical_stock_count": 0,
             },
         )
 
@@ -242,7 +247,7 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
         )
 
     # -- AC-02 ---------------------------------------------------------
-    def test_ac02_critical_count_matches_is_critical_flags_from_items(self):
+    def test_ac02_critical_stock_count_matches_is_critical_flags_from_items(self):
         _status, items_payload = self.request("GET", "/api/items")
         status, summary_payload = self.get_categories()
 
@@ -253,14 +258,14 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
                 expected[item["category"]] += 1
 
         actual = {
-            row["category"]: row["critical_count"]
+            row["category"]: row["critical_stock_count"]
             for row in summary_payload["categories"]
         }
         self.assertEqual(status, 200)
         self.assertEqual(actual, expected)
         self.assertEqual(sum(actual.values()), items_payload["summary"]["critical_stock"])
 
-    def test_ac02_critical_count_uses_existing_threshold_rule(self):
+    def test_ac02_critical_stock_count_uses_existing_threshold_rule(self):
         # quantity == min_threshold mevcut kurala göre kritiktir (<=).
         self.request(
             "POST",
@@ -293,11 +298,11 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
 
         self.assertEqual(by_category["misina"]["product_count"], 3)
         self.assertEqual(by_category["misina"]["total_quantity"], 19)
-        self.assertEqual(by_category["misina"]["critical_count"], 1)
-        self.assertEqual(by_category["canli_yem"]["critical_count"], 1)
-        self.assertEqual(by_category["olta"]["critical_count"], 0)
+        self.assertEqual(by_category["misina"]["critical_stock_count"], 1)
+        self.assertEqual(by_category["canli_yem"]["critical_stock_count"], 1)
+        self.assertEqual(by_category["olta"]["critical_stock_count"], 0)
 
-    def test_ac02_critical_count_drops_when_stock_goes_above_threshold(self):
+    def test_ac02_critical_stock_count_drops_when_stock_goes_above_threshold(self):
         # YEM-001 başlangıçta kritik (3 <= 10); +8 stoğu eşiğin üstüne çıkarır.
         status, _adjusted = self.request(
             "POST", "/api/items/YEM-001/adjust", payload={"delta": 8}
@@ -307,9 +312,13 @@ class CategorySummaryIntegrationTests(unittest.TestCase):
         _status, summary_payload = self.get_categories()
         by_category = {row["category"]: row for row in summary_payload["categories"]}
 
-        self.assertEqual(by_category["canli_yem"]["critical_count"], 0)
+        self.assertEqual(by_category["canli_yem"]["critical_stock_count"], 0)
         self.assertEqual(
-            sum(row["critical_count"] for row in summary_payload["categories"]), 0
+            sum(
+                row["critical_stock_count"]
+                for row in summary_payload["categories"]
+            ),
+            0,
         )
 
     # -- AC-03 ---------------------------------------------------------
@@ -359,7 +368,7 @@ class CategorySummaryHelperTests(unittest.TestCase):
         self.assertEqual([row["category"] for row in summary], SEEDED_CATEGORIES)
         self.assertEqual(sum(row["product_count"] for row in summary), 4)
         self.assertEqual(sum(row["total_quantity"] for row in summary), 48)
-        self.assertEqual(sum(row["critical_count"] for row in summary), 1)
+        self.assertEqual(sum(row["critical_stock_count"] for row in summary), 1)
 
     def test_helper_on_empty_inventory(self):
         self.assertEqual(build_category_summary(Inventory()), [])
@@ -382,13 +391,13 @@ class CategorySummaryHelperTests(unittest.TestCase):
                     "category": "olta",
                     "product_count": 2,
                     "total_quantity": 11,
-                    "critical_count": 1,
+                    "critical_stock_count": 1,
                 },
                 {
                     "category": "yem",
                     "product_count": 1,
                     "total_quantity": 0,
-                    "critical_count": 1,
+                    "critical_stock_count": 1,
                 },
             ],
         )

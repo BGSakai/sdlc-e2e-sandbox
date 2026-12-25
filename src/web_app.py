@@ -386,7 +386,7 @@ def build_category_summary(inventory: Inventory) -> list[dict[str, Any]]:
     """Kategori bazında stok özeti (kategori adına göre sıralı).
 
     Her kategori için ``category``, ``product_count``, ``total_quantity`` ve
-    ``critical_count`` alanları döner. Bütün ürünler sayılır; kritik stok
+    ``critical_stock_count`` alanları döner. Bütün ürünler sayılır; kritik stok
     tanımı için depodaki mevcut ``Product.is_critical`` kuralı kullanılır.
     """
     buckets: dict[str, dict[str, Any]] = {}
@@ -397,13 +397,13 @@ def build_category_summary(inventory: Inventory) -> list[dict[str, Any]]:
                 "category": product.category,
                 "product_count": 0,
                 "total_quantity": 0,
-                "critical_count": 0,
+                "critical_stock_count": 0,
             },
         )
         bucket["product_count"] += 1
         bucket["total_quantity"] += product.quantity
         if product.is_critical:
-            bucket["critical_count"] += 1
+            bucket["critical_stock_count"] += 1
     return [buckets[category] for category in sorted(buckets)]
 
 
