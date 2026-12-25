@@ -154,6 +154,26 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </section>
 
   <section class="panel">
+    <h2>Yeniden Sipariş Listesi</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Ad</th>
+            <th class="num">Adet</th>
+            <th class="num">Min Eşik</th>
+            <th class="num">Önerilen Adet</th>
+          </tr>
+        </thead>
+        <tbody id="reorder-body">
+          <tr><td colspan="5" class="empty">Yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>Yeni Ürün Ekle</h2>
     <form id="product-form">
       <div>
@@ -196,6 +216,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   var banner = document.getElementById("error-banner");
   var statusLine = document.getElementById("status");
   var itemsBody = document.getElementById("items-body");
+  var reorderBody = document.getElementById("reorder-body");
   var form = document.getElementById("product-form");
 
   function showError(message) {
@@ -261,10 +282,32 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     }).join("");
   }
 
+  function renderReorder(rows) {
+    if (!rows.length) {
+      reorderBody.innerHTML =
+        '<tr><td colspan="5" class="empty">Öneri yok</td></tr>';
+      return;
+    }
+    reorderBody.innerHTML = rows.map(function (row) {
+      return "<tr>" +
+        "<td><strong>" + escapeHtml(row.sku) + "</strong></td>" +
+        "<td>" + escapeHtml(row.name) + "</td>" +
+        '<td class="num">' + row.quantity + "</td>" +
+        '<td class="num">' + row.min_threshold + "</td>" +
+        '<td class="num">' + row.suggested_quantity + "</td>" +
+        "</tr>";
+    }).join("");
+  }
+
   function refresh() {
-    return requestJson("/api/items").then(function (payload) {
+    return Promise.all([
+      requestJson("/api/items"),
+      requestJson("/api/reorder")
+    ]).then(function (results) {
+      var payload = results[0];
       renderSummary(payload.summary);
       renderRows(payload.items);
+      renderReorder(results[1]);
       statusLine.textContent = "Son güncelleme: " + new Date().toLocaleTimeString("tr-TR");
     });
   }
@@ -367,6 +410,29 @@ def serialize_product(product: Product) -> dict[str, Any]:
     return data
 
 
+def build_reorder_suggestions(inventory: Inventory) -> list[dict[str, Any]]:
+    """Kritik stoktaki ürünler için sipariş önerisi satırları üretir.
+
+    Yalnızca mevcut ``critical_stock_products()`` kuralı kullanılır.
+    Öneri miktarı ``max(1, 2 * min_threshold - quantity)`` olarak hesaplanır.
+    Sıralama: öneri miktarı azalan, eşitlikte SKU artan.
+    """
+    rows = [
+        {
+            "sku": product.sku,
+            "name": product.name,
+            "quantity": product.quantity,
+            "min_threshold": product.min_threshold,
+            "suggested_quantity": max(
+                1, 2 * product.min_threshold - product.quantity
+            ),
+        }
+        for product in inventory.critical_stock_products()
+    ]
+    rows.sort(key=lambda row: (-row["suggested_quantity"], row["sku"]))
+    return rows
+
+
 def build_summary(inventory: Inventory) -> dict[str, Any]:
     """Panel KPI özeti: ürün sayısı, toplam stok ve kritik stok sayısı."""
     products = inventory.list_products()
@@ -455,7 +521,7 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
     def _send_json(
         self,
         status: int,
-        payload: Mapping[str, Any],
+        payload: Any,
         extra_headers: Optional[Mapping[str, str]] = None,
     ) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -527,6 +593,10 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
             self._handle_list_items(query)
             return
 
+        if path == "/api/reorder":
+            self._handle_reorder()
+            return
+
         self._send_error_json(404, "not_found", "Kaynak bulunamadı")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -579,6 +649,11 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
                 "summary": summary,
             },
         )
+
+    def _handle_reorder(self) -> None:
+        with self.state.lock:
+            suggestions = build_reorder_suggestions(self.state.inventory)
+        self._send_json(200, suggestions)
 
     def _handle_create_item(self) -> None:
         try:
