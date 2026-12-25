@@ -81,6 +81,17 @@ def _validate_cart_total(cart_total: Decimal, raw: object) -> Decimal:
     return cart_total
 
 
+def _extra_kg(weight: Decimal) -> int:
+    """Doğrulanmış ağırlık için ücretlendirilen ek tam kilo sayısı (Karar B).
+
+    5 kg üstündeki kısım yukarı tam kiloya yuvarlanır: 6,4 kg -> 2, 5,0 kg -> 0.
+    """
+    if weight <= BASE_WEIGHT_KG:
+        return 0
+    excess = weight - BASE_WEIGHT_KG
+    return int(excess.to_integral_value(rounding=ROUND_CEILING))
+
+
 def billable_extra_kg(weight_kg: _Numeric) -> int:
     """5 kg üzerindeki kısım için ücretlendirilen tam kilo sayısı.
 
@@ -88,10 +99,7 @@ def billable_extra_kg(weight_kg: _Numeric) -> int:
     5,0 kg -> 0, 5,01 kg -> 1.
     """
     weight = _validate_weight(_as_decimal(weight_kg, "weight_kg"), weight_kg)
-    if weight <= BASE_WEIGHT_KG:
-        return 0
-    excess = weight - BASE_WEIGHT_KG
-    return int(excess.to_integral_value(rounding=ROUND_CEILING))
+    return _extra_kg(weight)
 
 
 def is_free_shipping(cart_total: _Numeric) -> bool:
@@ -123,7 +131,7 @@ def calculate_shipping_fee(weight_kg: _Numeric, cart_total: _Numeric) -> Decimal
     if total >= FREE_SHIPPING_THRESHOLD:
         return _ZERO
 
-    fee = BASE_FEE + EXTRA_KG_FEE * billable_extra_kg(weight)
+    fee = BASE_FEE + EXTRA_KG_FEE * _extra_kg(weight)
     # İstisnasız her ücretli siparişten en az 49,90 TL kargo alınır.
     fee = max(fee, BASE_FEE)
     return fee.quantize(_CENT, rounding=ROUND_HALF_UP)
