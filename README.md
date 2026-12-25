@@ -48,6 +48,36 @@ inventory.movements("OLT-001")             # hareket geçmişi
 - Tüm veriler bellek içinde tutulur; `to_dict()` / `from_dict()` ile JSON uyumlu
   anlık görüntü alınabilir. PII/KVKK verisi işlenmez.
 
+## Kargo Ücreti Hesaplama Modülü (F01 / WI-0041)
+
+Sipariş ağırlığı ve sepet tutarına göre kargo ücretini hesaplayan küçük,
+bağımsız modül. Yalnızca standart kütüphane kullanılır, para hesapları
+`Decimal` üzerinden yapılır.
+
+- `src/shipping_fee.py` — `calculate_shipping_fee`, `billable_extra_kg`, `is_free_shipping`
+- `tests/test_shipping_fee.py` — kargo ücreti birim testleri
+
+### Kullanım Örneği
+
+```python
+from src.shipping_fee import calculate_shipping_fee, is_free_shipping
+
+calculate_shipping_fee(6.4, 499.99)  # Decimal('65.90')
+calculate_shipping_fee(6.4, 500)     # Decimal('0.00')  (ücretsiz kargo)
+is_free_shipping(500)                # True
+```
+
+### İş Kuralları
+
+- 0-5 kg (5 kg dahil) arası taban kargo ücreti **49,90 TL**.
+- 5 kg üstündeki her tam kilo için **8,00 TL** ek ücret; küsuratlı kilolar
+  yukarı tam kiloya yuvarlanır (6,4 kg -> 2 ek kilo -> 65,90 TL).
+- Sepet tutarı **500,00 TL** ve üzerindeyse kargo **ücretsizdir (0,00 TL)**;
+  49,90 TL taban yalnızca ücretli siparişlerde geçerlidir.
+- Ücretsiz kargo dışındaki her siparişten en az 49,90 TL kargo alınır.
+- Sonuç iki ondalık basamağa yuvarlanmış `Decimal` olarak döner; negatif veya
+  sayısal olmayan girdiler `ValueError` verir.
+
 ### Testler
 
 ```bash
