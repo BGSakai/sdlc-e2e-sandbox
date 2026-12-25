@@ -12,6 +12,8 @@ servisi HTTP üzerinden yayınlanır. Varsayılan bağlantı adresi bilinçli ol
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import threading
 import urllib.parse
@@ -382,6 +384,55 @@ def build_summary(inventory: Inventory) -> dict[str, Any]:
     }
 
 
+# ----------------------------------------------------------------------
+# CSV dışa aktarma (Excel uyumlu: ';' ayırıcı + UTF-8 BOM)
+# ----------------------------------------------------------------------
+CSV_FILENAME = "stok-listesi.csv"
+CSV_CONTENT_TYPE = "text/csv; charset=utf-8"
+CSV_COLUMNS = ("sku", "name", "category", "quantity", "min_threshold", "unit_price")
+CSV_DELIMITER = ";"
+CSV_LINE_TERMINATOR = "\r\n"
+UTF8_BOM = b"\xef\xbb\xbf"
+# Excel'de formül olarak yorumlanabilecek hücre başlangıçları.
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_TRUE_FLAG_VALUES = frozenset({"true", "1", "yes", "on", "evet"})
+
+
+def parse_bool_flag(value: Optional[str]) -> bool:
+    """Sorgu parametresini mantıksal bayrağa çevirir (yalnızca açıkça doğruysa)."""
+    if value is None:
+        return False
+    return value.strip().lower() in _TRUE_FLAG_VALUES
+
+
+def sanitize_csv_cell(value: Any) -> str:
+    """Hücre metnini CSV'ye yazılacak biçime getirir (formül enjeksiyonu koruması).
+
+    ``=``, ``+``, ``-`` veya ``@`` ile başlayan metin hücrelerinin başına tek
+    tırnak (``'``) eklenir; böylece Excel hücreyi formül olarak çalıştırmaz.
+    """
+    text = "" if value is None else str(value)
+    if text[:1] in CSV_FORMULA_PREFIXES:
+        return "'" + text
+    return text
+
+
+def build_items_csv(products: Sequence[Product]) -> bytes:
+    """Ürün listesini Excel uyumlu CSV baytlarına (UTF-8 BOM + ';') çevirir."""
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(
+        buffer,
+        delimiter=CSV_DELIMITER,
+        lineterminator=CSV_LINE_TERMINATOR,
+        quoting=csv.QUOTE_MINIMAL,
+    )
+    writer.writerow(CSV_COLUMNS)
+    for product in products:
+        data = product.to_dict()
+        writer.writerow([sanitize_csv_cell(data[column]) for column in CSV_COLUMNS])
+    return UTF8_BOM + buffer.getvalue().encode("utf-8")
+
+
 class ShopState:
     """Sunucu durumu: envanter ve eşzamanlı erişim kilidi."""
 
@@ -527,6 +578,10 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
             self._handle_list_items(query)
             return
 
+        if path == "/api/items.csv":
+            self._handle_items_csv(query)
+            return
+
         self._send_error_json(404, "not_found", "Kaynak bulunamadı")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -558,16 +613,37 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
         self._send_method_not_allowed()
 
     # -- uç noktalar ---------------------------------------------------
-    def _handle_list_items(self, query: str) -> None:
+    @staticmethod
+    def _query_params(query: str) -> dict[str, Optional[str]]:
+        """Sorgu dizesini ilk değerleriyle sözlüğe çevirir."""
         params = urllib.parse.parse_qs(query)
-        category = (params.get("category") or [None])[0]
-        name = (params.get("name") or [None])[0]
+        return {
+            key: (values or [None])[0]
+            for key, values in params.items()
+        }
+
+    @staticmethod
+    def _filtered_products(
+        inventory: Inventory,
+        category: Optional[str],
+        name: Optional[str],
+    ) -> list[Product]:
+        """Panel listesi ve CSV indirmenin ortak ürün seçimi.
+
+        Mevcut ``Inventory.search`` araması kullanılır; filtre yoksa tüm
+        ürünler döner (``/api/items`` ile birebir aynı davranış).
+        """
+        if category or name:
+            return inventory.search(category=category, name=name)
+        return inventory.list_products()
+
+    def _handle_list_items(self, query: str) -> None:
+        params = self._query_params(query)
+        category = params.get("category")
+        name = params.get("name")
         try:
             with self.state.lock:
-                if category or name:
-                    products = self.state.inventory.search(category=category, name=name)
-                else:
-                    products = self.state.inventory.list_products()
+                products = self._filtered_products(self.state.inventory, category, name)
                 summary = build_summary(self.state.inventory)
         except ValidationError as exc:
             self._send_error_json(400, "validation_error", str(exc))
@@ -578,6 +654,30 @@ class ShopRequestHandler(BaseHTTPRequestHandler):
                 "items": [serialize_product(product) for product in products],
                 "summary": summary,
             },
+        )
+
+    def _handle_items_csv(self, query: str) -> None:
+        """GET /api/items.csv: filtrelenmiş ürün listesini CSV olarak indirir."""
+        params = self._query_params(query)
+        category = params.get("category")
+        name = params.get("name")
+        only_critical = parse_bool_flag(params.get("only_critical"))
+        try:
+            with self.state.lock:
+                products = self._filtered_products(self.state.inventory, category, name)
+                if only_critical:
+                    products = [
+                        product for product in products if product.is_critical
+                    ]
+                body = build_items_csv(products)
+        except ValidationError as exc:
+            self._send_error_json(400, "validation_error", str(exc))
+            return
+        self._send_body(
+            200,
+            CSV_CONTENT_TYPE,
+            body,
+            {"Content-Disposition": f'attachment; filename="{CSV_FILENAME}"'},
         )
 
     def _handle_create_item(self) -> None:
