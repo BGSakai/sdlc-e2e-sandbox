@@ -7,6 +7,7 @@ kullanılmaz. Modül saf Python 3 standart kütüphanesi ile çalışır.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Iterable, Mapping, Optional
 
 from .errors import (
@@ -159,6 +160,27 @@ class Inventory:
     def critical_stock_sku_list(self) -> list[str]:
         """Kritik ürünlerin SKU listesi (raporlama için kısayol)."""
         return [product.sku for product in self.critical_stock_products()]
+
+    # ------------------------------------------------------------------
+    # Değer sıralaması
+    # ------------------------------------------------------------------
+    def top_value_products(self) -> list[Product]:
+        """[E2E-DERS-7] Stoktaki en değerli üç ürünü büyükten küçüğe döndürür.
+
+        Toplam değer, ``Decimal(str(unit_price)) * Decimal(quantity)`` ile
+        hesaplanır (yuvarlama yapılmaz). Adedi sıfır olan ürünler listeye
+        girmez. Değeri eşit ürünlerde SKU alfabetik artan sıra belirler.
+        Uygun ürün sayısı üçten azsa mevcut uygun ürünlerin tamamı döner;
+        hiç uygun ürün yoksa boş liste döner.
+        """
+        valued: list[tuple[Decimal, str, Product]] = []
+        for product in self.list_products():
+            if product.quantity <= 0:
+                continue
+            total_value = Decimal(str(product.unit_price)) * Decimal(product.quantity)
+            valued.append((total_value, product.sku, product))
+        valued.sort(key=lambda item: (-item[0], item[1]))
+        return [product for _, _, product in valued[:3]]
 
     # ------------------------------------------------------------------
     # Arama

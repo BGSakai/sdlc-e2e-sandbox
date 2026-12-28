@@ -536,6 +536,158 @@ class InventorySerializationTests(unittest.TestCase):
             Inventory.from_dict(["OLT-001"])
 
 
+class InventoryTopValueProductsTests(unittest.TestCase):
+    """En değerli ürünler listesi senaryoları (WI-0049 / AC-01, AC-02, AC-03)."""
+
+    def setUp(self) -> None:
+        self.inventory = Inventory()
+
+    def test_returns_at_most_three_products_sorted_by_value_desc(self):
+        """[E2E-DERS-7] AC-01: En yüksek toplam değerli en fazla üç ürün döner."""
+        self.inventory.add_product(
+            make_product(sku="LOW-001", quantity=1, unit_price=10.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="MID-001", quantity=5, unit_price=20.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="HIGH-001", quantity=10, unit_price=50.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="TOP-001", quantity=2, unit_price=500.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="ALT-001", quantity=3, unit_price=100.0)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual(
+            [product.sku for product in results],
+            ["TOP-001", "HIGH-001", "ALT-001"],
+        )
+
+    def test_tie_on_total_value_is_broken_by_sku_ascending(self):
+        """[E2E-DERS-7] AC-02: Değeri eşit ürünlerde SKU alfabetik sıra uygulanır."""
+        self.inventory.add_product(
+            make_product(sku="ZET-001", quantity=4, unit_price=25.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="ALP-001", quantity=10, unit_price=10.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="MIK-001", quantity=2, unit_price=50.0)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual(
+            [product.sku for product in results],
+            ["ALP-001", "MIK-001", "ZET-001"],
+        )
+
+    def test_decimal_calculation_avoids_float_tie_misclassification(self):
+        """[E2E-DERS-7] Decimal hesabı kayan nokta gürültüsüyle eşitliği bozmaz."""
+        # float aritmetiğinde 3 * 0.1 = 0.30000000000000004 > 1 * 0.3 olur.
+        self.inventory.add_product(
+            make_product(sku="B-001", quantity=3, unit_price=0.1)
+        )
+        self.inventory.add_product(
+            make_product(sku="A-001", quantity=1, unit_price=0.3)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual([product.sku for product in results], ["A-001", "B-001"])
+
+    def test_zero_quantity_products_are_excluded(self):
+        """[E2E-DERS-7] AC-03: Adedi sıfır olan ürün listede yer almaz."""
+        self.inventory.add_product(
+            make_product(sku="ZERO-001", quantity=0, unit_price=9999.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="ZERO-002", quantity=0, unit_price=5000.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="LIVE-001", quantity=1, unit_price=10.0)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual([product.sku for product in results], ["LIVE-001"])
+
+    def test_zero_quantity_product_is_excluded_even_when_more_than_three_products(self):
+        """[E2E-DERS-7] AC-03: Sıfır adetli ürünler ilk üçe sızmaz."""
+        self.inventory.add_product(
+            make_product(sku="ZERO-001", quantity=0, unit_price=1000.0)
+        )
+        for index, price in enumerate((100.0, 90.0, 80.0), start=1):
+            self.inventory.add_product(
+                make_product(sku=f"STK-00{index}", quantity=1, unit_price=price)
+            )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual(
+            [product.sku for product in results],
+            ["STK-001", "STK-002", "STK-003"],
+        )
+
+    def test_returns_empty_list_when_inventory_is_empty(self):
+        """[E2E-DERS-7] Boş envanterde hata yerine boş liste döner."""
+        self.assertEqual(self.inventory.top_value_products(), [])
+
+    def test_returns_empty_list_when_all_products_have_zero_quantity(self):
+        """[E2E-DERS-7] Tüm ürünlerin adedi sıfırsa boş liste döner."""
+        self.inventory.add_product(make_product(sku="ZERO-001", quantity=0))
+
+        self.assertEqual(self.inventory.top_value_products(), [])
+
+    def test_returns_all_eligible_products_when_fewer_than_three(self):
+        """[E2E-DERS-7] Üçten az uygun ürün varsa tamamı değere göre döner."""
+        self.inventory.add_product(
+            make_product(sku="A-001", quantity=2, unit_price=10.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="B-001", quantity=1, unit_price=100.0)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual([product.sku for product in results], ["B-001", "A-001"])
+
+    def test_zero_price_product_with_stock_is_eligible(self):
+        """[E2E-DERS-7] Adedi pozitif, fiyatı sıfır ürün uygun ürün sayılır."""
+        self.inventory.add_product(
+            make_product(sku="FREE-001", quantity=5, unit_price=0.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="PAID-001", quantity=1, unit_price=10.0)
+        )
+
+        results = self.inventory.top_value_products()
+
+        self.assertEqual([product.sku for product in results], ["PAID-001", "FREE-001"])
+
+    def test_does_not_change_product_order_or_quantity(self):
+        """[E2E-DERS-7] Yeni sorgu salt okunurdur; mevcut SKU sırası korunur."""
+        self.inventory.add_product(
+            make_product(sku="B-001", quantity=2, unit_price=10.0)
+        )
+        self.inventory.add_product(
+            make_product(sku="A-001", quantity=1, unit_price=50.0)
+        )
+
+        self.inventory.top_value_products()
+
+        self.assertEqual(
+            [product.sku for product in self.inventory.list_products()],
+            ["A-001", "B-001"],
+        )
+        self.assertEqual(self.inventory.get_product("A-001").quantity, 1)
+        self.assertEqual(self.inventory.get_product("B-001").quantity, 2)
+
+
 class InventoryErrorHierarchyTests(unittest.TestCase):
     """Hata sınıfları ortak tabandan türemelidir."""
 
