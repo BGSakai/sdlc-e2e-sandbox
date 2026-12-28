@@ -27,6 +27,9 @@ from .models import (
     validate_positive_int,
 )
 
+# "En değerli ürünler" listesinin döndüreceği azami ürün sayısı.
+TOP_VALUE_LIMIT = 3
+
 
 class Inventory:
     """Balık malzemeleri ve yem dükkanı için stok takip servisi."""
@@ -165,13 +168,14 @@ class Inventory:
     # Değer sıralaması
     # ------------------------------------------------------------------
     def top_value_products(self) -> list[Product]:
-        """[E2E-DERS-7] Stoktaki en değerli üç ürünü büyükten küçüğe döndürür.
+        """[E2E-DERS-7] Stoktaki en değerli ürünleri büyükten küçüğe döndürür.
 
-        Toplam değer, ``Decimal(str(unit_price)) * Decimal(quantity)`` ile
-        hesaplanır (yuvarlama yapılmaz). Adedi sıfır olan ürünler listeye
-        girmez. Değeri eşit ürünlerde SKU alfabetik artan sıra belirler.
-        Uygun ürün sayısı üçten azsa mevcut uygun ürünlerin tamamı döner;
-        hiç uygun ürün yoksa boş liste döner.
+        Liste en fazla ``TOP_VALUE_LIMIT`` (3) ürün içerir. Toplam değer,
+        ``Decimal(str(unit_price)) * Decimal(quantity)`` ile hesaplanır
+        (yuvarlama yapılmaz). Adedi sıfır olan ürünler listeye girmez.
+        Değeri eşit ürünlerde SKU alfabetik artan sıra belirler. Uygun ürün
+        sayısı limitten azsa mevcut uygun ürünlerin tamamı döner; hiç uygun
+        ürün yoksa boş liste döner.
         """
         valued: list[tuple[Decimal, str, Product]] = []
         for product in self.list_products():
@@ -180,7 +184,7 @@ class Inventory:
             total_value = Decimal(str(product.unit_price)) * Decimal(product.quantity)
             valued.append((total_value, product.sku, product))
         valued.sort(key=lambda item: (-item[0], item[1]))
-        return [product for _, _, product in valued[:3]]
+        return [product for _, _, product in valued[:TOP_VALUE_LIMIT]]
 
     # ------------------------------------------------------------------
     # Arama

@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:  # `unittest discover -s tests` ile de çalışabi
 from src import (  # noqa: E402
     MOVEMENT_IN,
     MOVEMENT_OUT,
+    TOP_VALUE_LIMIT,
     DuplicateProductError,
     InsufficientStockError,
     Inventory,
@@ -22,6 +23,7 @@ from src import (  # noqa: E402
     ProductNotFoundError,
     ValidationError,
 )
+from src import inventory as src_inventory  # noqa: E402
 
 
 def make_product(
@@ -668,6 +670,11 @@ class InventoryTopValueProductsTests(unittest.TestCase):
         results = self.inventory.top_value_products()
 
         self.assertEqual([product.sku for product in results], ["PAID-001", "FREE-001"])
+
+    def test_limit_is_a_module_level_constant(self):
+        """[E2E-DERS-7] Liste sınırı modül sabiti TOP_VALUE_LIMIT ile tanımlıdır."""
+        self.assertEqual(TOP_VALUE_LIMIT, 3)
+        self.assertIs(src_inventory.TOP_VALUE_LIMIT, TOP_VALUE_LIMIT)
 
     def test_does_not_change_product_order_or_quantity(self):
         """[E2E-DERS-7] Yeni sorgu salt okunurdur; mevcut SKU sırası korunur."""

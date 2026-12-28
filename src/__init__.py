@@ -10,7 +10,7 @@ from .errors import (
     ProductNotFoundError,
     ValidationError,
 )
-from .inventory import Inventory
+from .inventory import Inventory, TOP_VALUE_LIMIT
 from .models import (
     MOVEMENT_IN,
     MOVEMENT_OUT,
@@ -28,5 +28,6 @@ __all__ = [
     "Product",
     "ProductNotFoundError",
     "StockMovement",
+    "TOP_VALUE_LIMIT",
     "ValidationError",
 ]
