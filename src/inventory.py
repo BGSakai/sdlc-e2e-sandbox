@@ -24,6 +24,7 @@ from .models import (
     normalize_category,
     normalize_sku,
     validate_positive_int,
+    validate_price,
 )
 
 
@@ -208,6 +209,36 @@ class Inventory:
             key = normalize_sku(sku)
             results = [product for product in results if product.sku == key]
         return results
+
+    # ------------------------------------------------------------------
+    # Fiyat aralığı
+    # ------------------------------------------------------------------
+    def products_in_price_range(
+        self, min_price: float, max_price: float
+    ) -> list[Product]:
+        """Birim fiyatı sınırlar dahil aralıkta kalan ürünleri döndürür.
+
+        Sonuç önce birim fiyata göre artan, fiyatlar eşitse ürün adına göre
+        (Türkçe/büyük-küçük harf duyarsız ``fold_text`` ile) artan sıralanır.
+        Negatif, sayısal olmayan, NaN veya sonsuz sınırlar ya da
+        ``min_price > max_price`` durumu ``ValidationError`` (``ValueError``)
+        fırlatır. Eşleşme yoksa boş liste döner.
+        """
+        lower = validate_price(min_price, "min_price")
+        upper = validate_price(max_price, "max_price")
+        if lower > upper:
+            raise ValidationError(
+                f"min_price max_price değerinden büyük olamaz: {lower} > {upper}"
+            )
+        matches = [
+            product
+            for product in self.list_products()
+            if lower <= product.unit_price <= upper
+        ]
+        return sorted(
+            matches,
+            key=lambda product: (product.unit_price, fold_text(product.name)),
+        )
 
     # ------------------------------------------------------------------
     # Serileştirme (JSON uyumlu bellek içi veri yapıları)
