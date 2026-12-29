@@ -36,6 +36,7 @@ inventory.search_by_name("olta")           # isim araması
 inventory.search(category="olta", name="spin")
 inventory.products_in_price_range(100, 800) # fiyat aralığı (sınırlar dahil)
 inventory.products_in_price_range(100)      # üst sınır yok (max_price=None)
+inventory.products_in_price_range(5000, 6000)  # eşleşme yok -> []
 inventory.movements("OLT-001")             # hareket geçmişi
 ```
 
