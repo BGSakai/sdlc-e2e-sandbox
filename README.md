@@ -35,6 +35,7 @@ inventory.search_by_category("Canlı Yem")  # kategori araması
 inventory.search_by_name("olta")           # isim araması
 inventory.search(category="olta", name="spin")
 inventory.products_in_price_range(100, 800) # fiyat aralığı (sınırlar dahil)
+inventory.products_in_price_range(100)      # üst sınır yok (max_price=None)
 inventory.movements("OLT-001")             # hareket geçmişi
 ```
 
@@ -46,10 +47,11 @@ inventory.movements("OLT-001")             # hareket geçmişi
 - Negatif stok engellenir: mevcut miktardan fazla çıkış `InsufficientStockError` verir.
 - Kritik stok uyarısı: `quantity <= min_threshold` (stok sıfır ise her zaman kritik).
 - Arama ve SKU karşılaştırmaları büyük/küçük harf ve Türkçe karakter duyarsızdır.
-- `products_in_price_range(min_price, max_price)` birim fiyatı sınırlar dahil
+- `products_in_price_range(min_price, max_price=None)` birim fiyatı sınırlar dahil
   aralıkta kalan ürünleri önce fiyata, eşitlikte `fold_text` ile ada göre artan
-  sıralar; ters aralık, negatif, sayısal olmayan, NaN veya sonsuz sınırlar
-  `ValueError` verir, eşleşme yoksa boş liste döner.
+  sıralar; `max_price` verilmezse üst sınır uygulanmaz. Ters aralık, negatif,
+  sayısal olmayan, NaN veya sonsuz sınırlar `ValueError` verir, eşleşme yoksa
+  boş liste döner.
 - Tüm veriler bellek içinde tutulur; `to_dict()` / `from_dict()` ile JSON uyumlu
   anlık görüntü alınabilir. PII/KVKK verisi işlenmez.
 

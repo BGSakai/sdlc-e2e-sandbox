@@ -214,26 +214,31 @@ class Inventory:
     # Fiyat aralığı
     # ------------------------------------------------------------------
     def products_in_price_range(
-        self, min_price: float, max_price: float
+        self, min_price: float, max_price: Optional[float] = None
     ) -> list[Product]:
         """Birim fiyatı sınırlar dahil aralıkta kalan ürünleri döndürür.
 
         Sonuç önce birim fiyata göre artan, fiyatlar eşitse ürün adına göre
         (Türkçe/büyük-küçük harf duyarsız ``fold_text`` ile) artan sıralanır.
-        Negatif, sayısal olmayan, NaN veya sonsuz sınırlar ya da
+        ``max_price`` verilmezse (``None``) üst sınır uygulanmaz; yalnızca
+        ``min_price`` ve üzeri fiyata sahip ürünler listelenir. Negatif,
+        sayısal olmayan, NaN veya sonsuz sınırlar ya da
         ``min_price > max_price`` durumu ``ValidationError`` (``ValueError``)
         fırlatır. Eşleşme yoksa boş liste döner.
         """
         lower = validate_price(min_price, "min_price")
-        upper = validate_price(max_price, "max_price")
-        if lower > upper:
+        upper = (
+            None if max_price is None else validate_price(max_price, "max_price")
+        )
+        if upper is not None and lower > upper:
             raise ValidationError(
                 f"min_price max_price değerinden büyük olamaz: {lower} > {upper}"
             )
         matches = [
             product
             for product in self.list_products()
-            if lower <= product.unit_price <= upper
+            if product.unit_price >= lower
+            and (upper is None or product.unit_price <= upper)
         ]
         return sorted(
             matches,

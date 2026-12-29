@@ -554,7 +554,7 @@ class InventoryPriceRangeTests(unittest.TestCase):
             self.inventory.products_in_price_range(10, -1)
 
     def test_price_range_rejects_non_numeric_nan_and_infinite_bounds(self):
-        for value in (None, "10", True, float("nan"), float("inf"), float("-inf")):
+        for value in ("10", True, float("nan"), float("inf"), float("-inf")):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     self.inventory.products_in_price_range(value, 20)
@@ -565,6 +565,33 @@ class InventoryPriceRangeTests(unittest.TestCase):
         results = self.inventory.products_in_price_range(15, 20)
 
         self.assertEqual([product.sku for product in results], ["YEM-002", "YEM-001"])
+
+    def test_price_range_without_max_price_has_no_upper_bound(self):
+        results = self.inventory.products_in_price_range(15)
+
+        self.assertEqual(
+            [product.sku for product in results], ["YEM-002", "YEM-001", "OLT-001"]
+        )
+        self.assertEqual(
+            [product.unit_price for product in results], [15.0, 20.0, 750.0]
+        )
+
+    def test_price_range_with_explicit_none_max_price_has_no_upper_bound(self):
+        self.assertEqual(
+            [product.sku for product in self.inventory.products_in_price_range(20, None)],
+            ["YEM-001", "OLT-001"],
+        )
+
+    def test_price_range_without_max_price_still_validates_min_price(self):
+        for value in (-1, None, "10", True, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.inventory.products_in_price_range(value)
+        with self.assertRaises(TypeError):
+            self.inventory.products_in_price_range()
+
+    def test_price_range_without_max_price_returns_empty_when_no_match(self):
+        self.assertEqual(self.inventory.products_in_price_range(1000), [])
 
 
 class InventorySerializationTests(unittest.TestCase):
