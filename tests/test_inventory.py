@@ -488,6 +488,112 @@ class InventorySearchTests(unittest.TestCase):
             self.inventory.search(sku=" ")
 
 
+class InventoryPriceRangeTests(unittest.TestCase):
+    """Fiyat aralığına göre ürün listeleme senaryoları."""
+
+    def setUp(self) -> None:
+        self.inventory = Inventory()
+        self.inventory.add_product(
+            make_product(
+                sku="OLT-001", name="Spin Olta", category="olta", unit_price=750.0
+            )
+        )
+        self.inventory.add_product(
+            make_product(
+                sku="MIS-001", name="Misina 100m", category="misina", unit_price=10.0
+            )
+        )
+        self.inventory.add_product(
+            make_product(
+                sku="YEM-001", name="Canlı Solucan", category="canli_yem", unit_price=20.0
+            )
+        )
+        self.inventory.add_product(
+            make_product(
+                sku="YEM-002", name="Kuru Yem 1kg", category="kuru_yem", unit_price=15.0
+            )
+        )
+
+    def test_price_range_includes_exact_boundaries_and_sorts_by_price(self):
+        results = self.inventory.products_in_price_range(10, 20)
+
+        self.assertEqual(
+            [product.sku for product in results], ["MIS-001", "YEM-002", "YEM-001"]
+        )
+        self.assertEqual(
+            [product.unit_price for product in results], [10.0, 15.0, 20.0]
+        )
+
+    def test_price_range_sorts_equal_prices_by_name_using_fold_text(self):
+        inventory = Inventory(
+            [
+                make_product(sku="A-001", name="Çipura Yemi", unit_price=50.0),
+                make_product(sku="A-002", name="Canlı Yem", unit_price=50.0),
+                make_product(sku="A-003", name="İğne Seti", unit_price=50.0),
+            ]
+        )
+
+        results = inventory.products_in_price_range(50, 50)
+
+        self.assertEqual(
+            [product.name for product in results], ["Canlı Yem", "Çipura Yemi", "İğne Seti"]
+        )
+
+    def test_price_range_returns_empty_when_no_product_matches(self):
+        self.assertEqual(self.inventory.products_in_price_range(100, 200), [])
+        self.assertEqual(self.inventory.products_in_price_range(751, 1000), [])
+
+    def test_price_range_rejects_min_greater_than_max(self):
+        with self.assertRaises(ValueError):
+            self.inventory.products_in_price_range(20, 10)
+
+    def test_price_range_rejects_negative_bounds(self):
+        with self.assertRaises(ValueError):
+            self.inventory.products_in_price_range(-1, 20)
+        with self.assertRaises(ValueError):
+            self.inventory.products_in_price_range(10, -1)
+
+    def test_price_range_rejects_non_numeric_nan_and_infinite_bounds(self):
+        for value in ("10", True, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.inventory.products_in_price_range(value, 20)
+                with self.assertRaises(ValueError):
+                    self.inventory.products_in_price_range(10, value)
+
+    def test_price_range_accepts_integer_bounds(self):
+        results = self.inventory.products_in_price_range(15, 20)
+
+        self.assertEqual([product.sku for product in results], ["YEM-002", "YEM-001"])
+
+    def test_price_range_without_max_price_has_no_upper_bound(self):
+        results = self.inventory.products_in_price_range(15)
+
+        self.assertEqual(
+            [product.sku for product in results], ["YEM-002", "YEM-001", "OLT-001"]
+        )
+        self.assertEqual(
+            [product.unit_price for product in results], [15.0, 20.0, 750.0]
+        )
+
+    def test_price_range_with_explicit_none_max_price_has_no_upper_bound(self):
+        self.assertEqual(
+            [product.sku for product in self.inventory.products_in_price_range(20, None)],
+            ["YEM-001", "OLT-001"],
+        )
+
+    def test_price_range_without_max_price_still_validates_min_price(self):
+        for value in (-1, None, "10", True, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.inventory.products_in_price_range(value)
+        with self.assertRaises(TypeError):
+            self.inventory.products_in_price_range()
+
+    def test_price_range_without_max_price_returns_empty_when_no_match(self):
+        self.assertEqual(self.inventory.products_in_price_range(1000), [])
+
+
 class InventorySerializationTests(unittest.TestCase):
     """Bellek içi JSON uyumlu anlık görüntü alışverişi."""
 
