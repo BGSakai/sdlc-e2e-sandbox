@@ -111,6 +111,15 @@ class Inventory:
         """Tüm ürünleri SKU sırasına göre döndürür."""
         return sorted(self._products.values(), key=lambda product: product.sku)
 
+    def product_count(self) -> int:
+        """Kayıtlı ürün çeşidi sayısını tam sayı olarak döndürür.
+
+        Ürün çeşidi, envanterde kayıtlı benzersiz SKU sayısıdır. Boş
+        envanterde ``0`` döner. Çağrı salt okunurdur; stok miktarları,
+        hareket geçmişi ve iç durum değiştirilmez.
+        """
+        return len(self._products)
+
     # ------------------------------------------------------------------
     # Stok hareketleri
     # ------------------------------------------------------------------
