@@ -35,6 +35,7 @@ inventory.search_by_category("Canlı Yem")  # kategori araması
 inventory.search_by_name("olta")           # isim araması
 inventory.search(category="olta", name="spin")
 inventory.movements("OLT-001")             # hareket geçmişi
+inventory.total_stock_value()              # tüm stokların parasal değeri
 ```
 
 ### İş Kuralları

@@ -536,6 +536,80 @@ class InventorySerializationTests(unittest.TestCase):
             Inventory.from_dict(["OLT-001"])
 
 
+class InventoryStockValueTests(unittest.TestCase):
+    """Stok değeri özeti (``total_stock_value``) senaryoları."""
+
+    def test_ac01_total_stock_value_sums_quantity_times_unit_price(self):
+        inventory = Inventory(
+            [
+                make_product(sku="A-001", quantity=2, unit_price=10.0),
+                make_product(sku="B-002", quantity=3, unit_price=5.0),
+            ]
+        )
+
+        self.assertEqual(inventory.total_stock_value(), 35)
+
+    def test_ac02_empty_inventory_total_stock_value_is_zero(self):
+        inventory = Inventory()
+
+        self.assertEqual(inventory.total_stock_value(), 0)
+
+    def test_ac03_total_stock_value_does_not_mutate_inventory(self):
+        inventory = Inventory(
+            [
+                make_product(sku="A-001", quantity=2, unit_price=10.0),
+                make_product(sku="B-002", quantity=3, unit_price=5.0),
+            ]
+        )
+        before_products = [p.to_dict() for p in inventory.list_products()]
+        before_movements = list(inventory.movements())
+        before_snapshot = inventory.to_dict()
+
+        inventory.total_stock_value()
+
+        self.assertEqual(
+            [p.to_dict() for p in inventory.list_products()], before_products
+        )
+        self.assertEqual(inventory.movements(), before_movements)
+        self.assertEqual(inventory.to_dict(), before_snapshot)
+
+    def test_single_product_total_stock_value(self):
+        inventory = Inventory(
+            [make_product(sku="A-001", quantity=7, unit_price=12.5)]
+        )
+
+        self.assertEqual(inventory.total_stock_value(), 87.5)
+
+    def test_total_stock_value_handles_decimal_unit_prices(self):
+        inventory = Inventory(
+            [
+                make_product(sku="A-001", quantity=3, unit_price=1.25),
+                make_product(sku="B-002", quantity=4, unit_price=0.1),
+            ]
+        )
+
+        self.assertAlmostEqual(inventory.total_stock_value(), 4.15, places=6)
+
+    def test_total_stock_value_includes_zero_quantity_and_zero_price(self):
+        inventory = Inventory(
+            [
+                make_product(sku="A-001", quantity=0, unit_price=99.9),
+                make_product(sku="B-002", quantity=5, unit_price=0.0),
+            ]
+        )
+
+        self.assertEqual(inventory.total_stock_value(), 0)
+
+    def test_total_stock_value_reflects_stock_movements(self):
+        inventory = Inventory(
+            [make_product(sku="A-001", quantity=2, unit_price=10.0)]
+        )
+        inventory.stock_in("A-001", 3)
+        inventory.stock_out("A-001", 1)
+
+        self.assertEqual(inventory.total_stock_value(), 40.0)
+
+
 class InventoryErrorHierarchyTests(unittest.TestCase):
     """Hata sınıfları ortak tabandan türemelidir."""
 

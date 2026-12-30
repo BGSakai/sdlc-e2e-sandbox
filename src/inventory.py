@@ -111,6 +111,18 @@ class Inventory:
         """Tüm ürünleri SKU sırasına göre döndürür."""
         return sorted(self._products.values(), key=lambda product: product.sku)
 
+    def total_stock_value(self) -> float:
+        """Envanterdeki tüm ürünlerin toplam parasal değerini döndürür.
+
+        Toplam, her ürün için ``adet x birim fiyat`` çarpımının tüm ürünler
+        üzerinden toplanmasıyla hesaplanır. Envanter boşsa ``0`` döner.
+        Metot salt okunurdur; stok verisini değiştirmez.
+        """
+        return sum(
+            product.quantity * product.unit_price
+            for product in self._products.values()
+        )
+
     # ------------------------------------------------------------------
     # Stok hareketleri
     # ------------------------------------------------------------------
