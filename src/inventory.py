@@ -150,6 +150,17 @@ class Inventory:
         return [movement for movement in self._movements if movement.sku == key]
 
     # ------------------------------------------------------------------
+    # Toplam stok adedi
+    # ------------------------------------------------------------------
+    def total_quantity(self) -> int:
+        """Envanterdeki tüm ürünlerin adet toplamını tam sayı olarak döndürür.
+
+        İş kuralı: envanter boşsa toplam ``0`` döner. Metot salt okunurdur;
+        stok verisini, ürün kayıtlarını veya hareket geçmişini değiştirmez.
+        """
+        return sum(product.quantity for product in self._products.values())
+
+    # ------------------------------------------------------------------
     # Kritik stok eşiği
     # ------------------------------------------------------------------
     def critical_stock_products(self) -> list[Product]:
