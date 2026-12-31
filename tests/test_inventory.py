@@ -392,6 +392,117 @@ class InventoryCriticalStockTests(unittest.TestCase):
         self.assertEqual(self.inventory.critical_stock_sku_list(), ["MIS-002"])
 
 
+class InventoryTotalQuantityTests(unittest.TestCase):
+    """WI-0056 / F01 — ``total_quantity()`` toplam adet hesaplama senaryoları."""
+
+    def setUp(self) -> None:
+        self.inventory = Inventory()
+
+    def test_ac01_total_quantity_sums_three_and_four_as_seven(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=3))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=4)
+        )
+
+        total = self.inventory.total_quantity()
+
+        self.assertEqual(total, 7)
+        self.assertIsInstance(total, int)
+
+    def test_empty_inventory_returns_zero(self):
+        total = self.inventory.total_quantity()
+
+        self.assertEqual(total, 0)
+        self.assertIsInstance(total, int)
+
+    def test_single_product_returns_its_quantity(self):
+        self.inventory.add_product(make_product(quantity=12))
+
+        self.assertEqual(self.inventory.total_quantity(), 12)
+
+    def test_total_quantity_is_zero_when_all_stocks_are_empty(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=0))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=0)
+        )
+
+        self.assertEqual(self.inventory.total_quantity(), 0)
+
+    def test_total_quantity_does_not_mutate_stock_data(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=3))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=4)
+        )
+        before_snapshot = self.inventory.to_dict()
+
+        self.inventory.total_quantity()
+
+        self.assertEqual(self.inventory.get_product("OLT-001").quantity, 3)
+        self.assertEqual(self.inventory.get_product("MIS-001").quantity, 4)
+        self.assertEqual(self.inventory.to_dict(), before_snapshot)
+        self.assertEqual(self.inventory.movements(), [])
+
+    def test_total_quantity_is_repeatable_and_read_only(self):
+        self.inventory.add_product(make_product(quantity=5))
+
+        self.assertEqual(self.inventory.total_quantity(), 5)
+        self.assertEqual(self.inventory.total_quantity(), 5)
+        self.assertEqual(self.inventory.movements(), [])
+
+    def test_total_quantity_tracks_stock_movements(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=3))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=4)
+        )
+
+        self.inventory.stock_in("OLT-001", 5)
+        self.assertEqual(self.inventory.total_quantity(), 12)
+
+        self.inventory.stock_out("MIS-001", 4)
+        self.assertEqual(self.inventory.total_quantity(), 8)
+
+    def test_total_quantity_reflects_removed_products(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=3))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=4)
+        )
+
+        self.inventory.remove_product("MIS-001")
+
+        self.assertEqual(self.inventory.total_quantity(), 3)
+
+    def test_total_quantity_includes_critical_products(self):
+        self.inventory.add_product(
+            make_product(sku="OLT-001", quantity=3, min_threshold=3)
+        )
+        self.inventory.add_product(
+            make_product(
+                sku="YEM-002",
+                name="Canlı Yem",
+                category="canli_yem",
+                quantity=4,
+                min_threshold=5,
+            )
+        )
+
+        self.assertEqual(len(self.inventory.critical_stock_products()), 2)
+        self.assertEqual(self.inventory.total_quantity(), 7)
+
+    def test_total_quantity_matches_manual_sum_over_list_products(self):
+        self.inventory.add_product(make_product(sku="OLT-001", quantity=3))
+        self.inventory.add_product(
+            make_product(sku="MIS-001", name="Misina", category="misina", quantity=4)
+        )
+        self.inventory.add_product(
+            make_product(sku="YEM-001", name="Kuru Yem", category="kuru_yem", quantity=11)
+        )
+
+        expected = sum(product.quantity for product in self.inventory.list_products())
+
+        self.assertEqual(self.inventory.total_quantity(), expected)
+        self.assertEqual(expected, 18)
+
+
 class InventorySearchTests(unittest.TestCase):
     """Kategori ve isim bazlı arama senaryoları."""
 

@@ -441,7 +441,7 @@ def build_summary(inventory: Inventory) -> dict[str, Any]:
     critical = [product for product in products if product.is_critical]
     return {
         "total_products": len(products),
-        "total_stock": sum(product.quantity for product in products),
+        "total_stock": inventory.total_quantity(),
         "critical_stock": len(critical),
         "critical_skus": [product.sku for product in critical],
         "total_stock_value": round(

@@ -250,5 +250,54 @@ class ShopWorkflowIntegrationTests(unittest.TestCase):
         )
 
 
+class TotalQuantityIntegrationTests(unittest.TestCase):
+    """WI-0056 / F01 — ``Inventory.total_quantity()`` uçtan uca akış doğrulaması."""
+
+    def setUp(self) -> None:
+        self.inventory = build_shop_inventory()
+
+    def test_total_quantity_sums_seeded_shop_inventory(self):
+        # 12 + 8 + 6 + 25 = 51
+        self.assertEqual(self.inventory.total_quantity(), 51)
+
+    def test_total_quantity_matches_manual_sum_and_snapshot(self):
+        snapshot = self.inventory.to_dict()
+
+        expected = sum(product["quantity"] for product in snapshot["products"])
+
+        self.assertEqual(self.inventory.total_quantity(), expected)
+        self.assertEqual(self.inventory.total_quantity(), 51)
+        # Çağrı sonrası anlık görüntü ve hareket geçmişi değişmemeli.
+        self.assertEqual(self.inventory.to_dict(), snapshot)
+        self.assertEqual(self.inventory.movements(), [])
+
+    def test_total_quantity_follows_stock_movements(self):
+        self.inventory.stock_in("OLT-001", 6, note="Tedarikçi teslimatı")
+        self.assertEqual(self.inventory.total_quantity(), 57)
+
+        self.inventory.stock_out("YEM-002", 25, note="Satış")
+        self.assertEqual(self.inventory.total_quantity(), 32)
+
+    def test_total_quantity_survives_json_round_trip(self):
+        self.inventory.stock_in("MIS-001", 4)
+        restored = Inventory.from_dict(
+            json.loads(json.dumps(self.inventory.to_dict()))
+        )
+
+        self.assertEqual(restored.total_quantity(), self.inventory.total_quantity())
+        self.assertEqual(restored.total_quantity(), 55)
+
+    def test_total_quantity_on_empty_inventory_is_zero(self):
+        self.assertEqual(Inventory().total_quantity(), 0)
+
+    def test_web_summary_total_stock_matches_total_quantity(self):
+        from src.web_app import build_summary
+
+        summary = build_summary(self.inventory)
+
+        self.assertEqual(summary["total_stock"], self.inventory.total_quantity())
+        self.assertEqual(summary["total_stock"], 51)
+
+
 if __name__ == "__main__":
     unittest.main()
